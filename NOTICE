@@ -1,0 +1,13 @@
+ahead-hud - Copyright (c) 2026 Boring Mods, MIT licence (LICENSE).
+
+Third-party code:
+
+src/most/third_party/id6-most/ (dsi_abi.h, dsi_bind.c, dsi_client.c, dsi_client.h) is the DSYSMOSTServer (DSI) client from
+ID6 Apps (https://github.com/inotbarnacle/ID6_apps_prerelease, source/native/src/common/most/, commit 60704f8).
+Licence: MIT, "Copyright (c) 2026 ID6 Apps contributors" - src/most/third_party/id6-most/LICENSE, kept with every copy and with
+every binary built from it. Changes by Boring Mods, each marked in the code: dsi_bind.c tries a second DSI library name seen on
+NBT EVO head units and keeps the loader's last error; dsi_client.c/.h add dsi_send_fn_to (send to a named node).
+Thanks to the ID6 Apps contributors.
+
+Everything else in this folder is Boring Mods' own code. Turn type numbers follow Apple's CarPlay maneuver types (numbers only).
+HUDTerminal function numbers, byte layouts and handle numbers are protocol facts observed on real cars.

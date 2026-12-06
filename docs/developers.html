@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Put Ahead on your car's HUD / cluster - developer guide</title><style>
+:root{--bg:#ffffff;--fg:#1b1d22;--muted:#5b6270;--line:#e3e6eb;--code:#f4f5f7;--accent:#e2531f;--link:#1f63d6}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1014;--fg:#e7e9ee;--muted:#9aa1ad;--line:#262a33;--code:#171a21;--accent:#ff7a45;--link:#7fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:920px;margin:0 auto;padding:40px 22px 80px}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .6em;letter-spacing:-.01em}
+h1::after{content:"";display:block;width:56px;height:4px;background:var(--accent);border-radius:2px;margin-top:14px}
+h2{font-size:1.35rem;margin:2.2em 0 .6em;padding-top:.4em;border-top:1px solid var(--line)}
+p,li{color:var(--fg)} li{margin:.25em 0}
+a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);display:block;margin:12px 0 4px;background:#000}
+p em{color:var(--muted);font-size:.92em}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:.1em .35em;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto}
+pre code{background:none;padding:0;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.93em;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+strong{font-weight:650}
+footer{margin-top:48px;color:var(--muted);font-size:.85em;border-top:1px solid var(--line);padding-top:14px}
+</style></head>
+<body><main>
+<h1>Put Ahead on your car's HUD / cluster</h1>
+<p><strong>Ahead</strong> is a navigation app for drivers. While it guides a route on the driver's phone, it can send its next turn, speed cameras,
+police / hazard / crash / closure / traffic reports, the speed limit (and "you are speeding") and who is talking in a convoy to the
+car - and the car draws them on its own <strong>head-up display (HUD)</strong> and <strong>instrument cluster</strong>.</p>
+<p>This project is the open part of that: the small line protocol the phone speaks, and the C code that runs in the car to parse it and
+draw it. It is MIT-licensed, so you can build it into your own head unit, HUD, cluster, dashboard or display app.</p>
+<p><img alt="Every view on the windscreen HUD" src="img/hud/sheet.png" /></p>
+<p><em>Every view as the car's windscreen HUD shows it (120 x 72 picture), rendered on a PC from the exact drawing calls the car code sends.
+Cluster version: <a href="img/cluster/sheet.png">docs/img/cluster/sheet.png</a>. Single views: <code>img/hud/step01.png</code> .. <code>step40.png</code>.</em></p>
+<h2>What you can build</h2>
+<ul>
+<li><strong>A head unit / HUD / cluster add-on:</strong> show Ahead's directions, cameras and alerts on the car's own displays, next to (and politely
+  out of the way of) the car's own navigation.</li>
+<li><strong>A display app:</strong> an Android head unit, a tablet dash, a custom digital cluster or a small screen on the dashboard that shows what
+  the Ahead app on the driver's phone sends.</li>
+<li><strong>A different car:</strong> the parser and pictures do not care what display you have. The reference drawing backend speaks BMW's
+  HUDTerminal (NBT EVO head units); for anything else you write one small backend (<code>backend.h</code>) or draw the view yourself.</li>
+</ul>
+<p>Everything shown comes from <strong>the Ahead app on the driver's own phone, over the car's local link</strong>. Nothing here talks to the internet.</p>
+<h2>Quick start (any Linux or macOS PC)</h2>
+<pre><code>sh build.sh            # builds into out/ and runs every test
+sh build.sh --shots    # also renders the pictures in docs/img/ (needs python3 + Pillow)
+</code></pre>
+<p>Needs <code>cc</code> and <code>python3</code>. <code>node</code>, OpenSSL (<code>libssl-dev</code>) and Pillow are optional; their tests are skipped without them.
+<code>build.sh</code> runs: the parser test, the drawing-layer test, a phone/car agreement check (every line <code>js/hudlink.js</code> makes must be taken by
+the C parser), an end-to-end run (fake phone -&gt; receiver -&gt; daemon -&gt; drawing calls) and the AUTH test.</p>
+<p><strong>Try it with the simulator</strong> (two terminals):</p>
+<pre><code>out/ahead_hud_recv --port 6802 --dir /tmp --open      # development only: --open skips pairing
+out/ahead_hudd --dir /tmp                             # prints every drawing call it would send (watches 5 s first, as on a car)
+node js/example-send.js 127.0.0.1 6802                # a ~12 s drive: a turn, a camera, a police report, speeding
+</code></pre>
+<p><code>out/ahead_hudd --demo</code> steps through every view once (~3 s each) - the same parked test you would run on a real car.</p>
+<h2>Port it to your display</h2>
+<p>The code is split so you take only what you need:</p>
+<table>
+<thead>
+<tr>
+<th>path</th>
+<th>what</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PROTOCOL.md</code></td>
+<td>the link: HELLO / caps, pairing + AUTH, automatic pairing (APAIR), every HUD line, rates, timers, priorities</td>
+</tr>
+<tr>
+<td><code>js/hudlink.js</code></td>
+<td>phone side: navigation state -&gt; lines (dedupe, 2 lines a second, keep-alive). Browser or Node</td>
+</tr>
+<tr>
+<td><code>src/core/cl_nav.[ch]</code></td>
+<td>parses the lines, keeps the state, picks the ONE view to show. Portable C99, no malloc, no float</td>
+</tr>
+<tr>
+<td><code>src/core/cl_navd.[ch]</code></td>
+<td>turns a view into drawing calls: texts, our own arrow / roundabout / lane / camera / report pictures, blinking, HUD vs cluster sizing, and the rules that yield to the car's own navigation</td>
+</tr>
+<tr>
+<td><code>src/core/cl_hud.[ch]</code></td>
+<td>the HUDTerminal call layer: payload whitelist, own-call tracking, "someone else is drawing" detection, picture-size query</td>
+</tr>
+<tr>
+<td><code>src/core/cl_demo.[ch]</code></td>
+<td>the parked-only test sequence (40 views, ~3 s each)</td>
+</tr>
+<tr>
+<td><code>src/receiver/ahead_hud_recv.c</code></td>
+<td>reference TCP receiver: HELLO, AUTH, HUD lines -&gt; files</td>
+</tr>
+<tr>
+<td><code>src/daemon/ahead_hudd.c</code></td>
+<td>reference daemon: files -&gt; <code>cl_nav</code> -&gt; <code>cl_navd</code> -&gt; a backend</td>
+</tr>
+<tr>
+<td><code>src/daemon/backend.h</code></td>
+<td><strong>the one thing you implement for a new display</strong> (4 functions)</td>
+</tr>
+<tr>
+<td><code>src/daemon/backend_host.c</code></td>
+<td>a backend that prints every call (PCs, tests)</td>
+</tr>
+<tr>
+<td><code>src/most/backend_most.c</code></td>
+<td>the BMW NBT EVO backend: HUDTerminal 82/00 over the head unit's MOST server</td>
+</tr>
+<tr>
+<td><code>src/render/</code></td>
+<td><code>hud_dump</code> + <code>hud_png.py</code>: draws the calls as PNGs (what you see above)</td>
+</tr>
+<tr>
+<td><code>src/test/</code>, <code>tools/</code></td>
+<td>tests, the agreement check, a fake phone</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Three ways in, easiest first:</strong></p>
+<ol>
+<li><strong>Just the view.</strong> Feed every received line to <code>cl_nav_line()</code>, call <code>cl_nav_view()</code> ~10 times a second, and draw what it gives
+   you (<code>kind</code>, <code>street</code>, <code>dist</code>, <code>unit</code>, <code>limit</code>, <code>blink</code>, turn <code>type</code> / <code>angle</code> / side, junction arms, lanes, <code>speeding</code> + <code>speed</code>)
+   with your own icons. <code>cl_nav.c</code> is small and pure - port it to Kotlin / Swift / JS if that is easier.</li>
+<li><strong>Our pictures, your screen.</strong> <code>cl_navd_pic()</code> gives the same polygons the car draws (in a 0..100 square, with a colour role per
+   polygon: white, grey, amber, red, blue). Fill them on any canvas.</li>
+<li><strong>The whole thing.</strong> Implement <code>backend.h</code> for your display bus (open, send one call, poll for incoming events, close) and reuse
+   <code>ahead_hudd</code> + <code>cl_navd</code> as they are:</li>
+</ol>
+<pre><code class="language-c">int  backend_open(const char *name);                                   /* 0 = ready */
+int  backend_send(void *u, uint16_t fkt, const uint8_t *p, size_t n);  /* one drawing call, 0 = sent */
+void backend_poll(cl_hud *h, unsigned long long now);                  /* deliver answers / other clients' draws + terminal up/down */
+void backend_close(void);
+</code></pre>
+<p>Pairing: show a 6-digit code on your screen and follow <code>PROTOCOL.md</code> section 3 (the reference receiver does AUTH; pairing UI is yours).
+After any parser change run <code>node tools/agree.js out/nav_test</code> to prove the phone's lines are still taken.</p>
+<p><strong>BMW NBT EVO (ID5 / ID6) notes.</strong> <code>ahead_hudd</code> with <code>backend_most.c</code> registers with the head unit's MOST server as a client of
+HUDTerminal (FBlock 0x82, instance 00) - the same terminal feeds the windscreen HUD and the cluster's middle display. The head unit runs
+QNX 6.5 on ARMv7: build with the QNX SDK, or freestanding with an ARM gcc against QNX-compatible headers and stub <code>libc.so.3</code> /
+<code>libsocket.so.3</code>. Before it ever touches a car, check the binary's imports (<code>readelf --dyn-syms</code>): ELF32 ARM, interpreter
+<code>/usr/lib/ldqnx.so.2</code>, only <code>libc.so.3</code> / <code>libsocket.so.3</code>, no 64-bit division helpers, no TLS, no C++ runtime. The core is written
+for this: integer maths only, no libm. Handle sets for the 6WA cluster (proven on a real F80), 6WB and F25 are in <code>cl_hud.c</code>.</p>
+<h2>The protocol in a nutshell</h2>
+<p>Plain ASCII lines over TCP on the car's local network (<code>PROTOCOL.md</code> has every detail):</p>
+<pre><code>phone: BLA1 HELLO                       car: BLA1 OK v=.. nonce=&lt;hex&gt; caps=HELLO,AUTH,BYE,HUD,HUD2,HUD3[,APAIR]
+phone: BLA1 AUTH &lt;phone id&gt; &lt;mac&gt;       car: BLA1 OK auth          (token from a one-time pairing; nothing secret in clear)
+phone: BLA1 HUD NAV 2 90 L p 200 m j=-90,0 l=lsSR High Street      next turn: right, 200 m, side roads, lanes, road name
+phone: BLA1 HUD CAM fixed 30 300 m                                 speed camera (only where the country allows)
+phone: BLA1 HUD LIM 30 mph s=38                                    the limit; s= only while speeding
+phone: BLA1 HUD ALR police 400 m                                   a live report ahead (HUD2)
+phone: BLA1 HUD TLK Sam                                            a convoy member talking (HUD2)
+phone: BLA1 HUD CLR cam                                            gone
+</code></pre>
+<p>The phone sends a line when it changes and repeats it every 3 s while it is still true; the car drops anything not refreshed for 4 s.
+The car shows one view at a time: camera &gt; report &gt; turn &gt; speeding &gt; talking &gt; speed limit. The phone only sends what the car's
+<code>caps</code> list.</p>
+<h2>HUD vs cluster sizing</h2>
+<p>The car tells you which display the picture lands on: the drawing layer asks the picture image its size (ImageGetSize, read-only,
+every 3 s).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>windscreen HUD</th>
+<th>instrument cluster</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>picture image</td>
+<td><strong>120 x 72</strong></td>
+<td><strong>176 x 126</strong></td>
+</tr>
+<tr>
+<td>where the picture goes</td>
+<td>hard left, full height (next to the distance)</td>
+<td>centred, full height less 4 px</td>
+</tr>
+<tr>
+<td>speed-limit sign alone</td>
+<td>always shown (like the car's own sign)</td>
+<td>only while speeding (<code>--cluster-limit always / off</code> to change)</td>
+</tr>
+<tr>
+<td>nothing to show</td>
+<td>cleared</td>
+<td>cleared, so the car's own bottom line (drive mode, odometer) comes back</td>
+</tr>
+</tbody>
+</table>
+<p>Turn arrows fill the height; report and sign pictures are drawn at 70 %, cameras 64 %, the talking speaker 55 %. Colours are palette
+roles (measured on a 6WA cluster: white 4, grey 3, red 5, amber 8); dark parts are holes, so every picture still reads on a display
+that paints everything white. Force a layout with <code>ahead_hudd --picsize hud|cluster</code>.</p>
+<p><img alt="Every view on the cluster" src="img/cluster/sheet.png" /></p>
+<h2>Safety rules (keep these in your port)</h2>
+<ul>
+<li><strong>Test parked only.</strong> The demo / test mode (<code>--demo</code>) must only start while parked, and must stop at once when the car moves
+  (create <code>/tmp/ahead_hudtest.stop</code> from your speed watcher) or real phone lines arrive. It stops itself after 3 minutes at most.</li>
+<li><strong>Yield to the car's own navigation.</strong> Any drawing on the display that is not ours = our turns and limit stay off until 5 s after
+  the last one, and we never clear over someone else's drawing. Only a speed-camera warning may cover it, once per camera, for at most
+  5 s - and if the other client keeps drawing, it wins at once. The first 5 s after the display comes up are watch-only.</li>
+<li><strong>Never stale.</strong> Anything not refreshed for <strong>4 s</strong> is cleared, so a lost phone or a dropped link never leaves an arrow or a camera
+  on the windscreen.</li>
+<li><strong>Never distract.</strong> One small view at a time, fixed texts, no animation except the blink for "turn now", "camera close" and
+  "speeding". The phone sends at most 2 lines a second; the car takes at most 4.</li>
+<li><strong>The display says no = stop.</strong> One refusal from the cluster and nothing more is drawn that run. Only whitelisted calls ever leave
+  (<code>cl_payload_ok</code>), at most 24 per step.</li>
+<li><strong>Respect local law.</strong> Camera warnings follow the phone's per-country setting: where camera positions may not be shown the phone
+  sends only "danger zone" or nothing. Do not add them back on the car side.</li>
+</ul>
+<h2>Rules of use</h2>
+<ul>
+<li><strong>The code is MIT</strong> (see <code>LICENSE</code>). Use it in your own car, your products and your apps, commercial or not. Keep the copyright
+  notice with it, as the MIT licence asks.</li>
+<li><strong>It contains no map, traffic, camera or report data, and no access to Ahead's servers.</strong> Everything shown comes only from the Ahead
+  app on the driver's phone, over the car's local link. There is no public API and no key. Do not try to scrape or call Ahead's
+  servers - they only answer the genuine Ahead app, and they are rate-limited. Building something that pulls Ahead's maps or data into
+  another maps app is not allowed.</li>
+<li><strong>The "Ahead" name and icon are not part of the MIT licence.</strong> Don't use them in your product's name, logo or app icon. You may say
+  your product <strong>"works with Ahead"</strong>. Details: <code>TRADEMARKS.md</code>.</li>
+</ul>
+<h2>Credits</h2>
+<p>MIT, Copyright (c) 2026 Boring Mods - see <code>LICENSE</code>. The DSI client in <code>src/most/third_party/id6-most/</code> is MIT, Copyright (c) 2026
+ID6 Apps contributors - see <code>NOTICE</code> and its own <code>LICENSE</code>, which must ship with every binary built from it. Turn type numbers follow
+Apple's CarPlay maneuver types (numbers only). HUDTerminal function numbers, byte layouts and handle numbers are protocol facts observed
+on real cars.</p>
+<footer>ahead-hud - developer guide. Generated from README.md; open it from the project's docs/ folder so the pictures load.</footer>
+</main></body></html>
