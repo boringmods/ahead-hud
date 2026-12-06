@@ -32,17 +32,37 @@ sh build.sh --shots    # also renders the pictures in docs/img/ (needs python3 +
 
 Needs `cc` and `python3`. `node`, OpenSSL (`libssl-dev`) and Pillow are optional; their tests are skipped without them.
 `build.sh` runs: the parser test, the drawing-layer test, a phone/car agreement check (every line `js/hudlink.js` makes must be taken by
-the C parser), an end-to-end run (fake phone -> receiver -> daemon -> drawing calls) and the AUTH test.
+the C parser), an end-to-end run (fake phone -> receiver -> daemon -> drawing calls), the AUTH test and the automatic-pairing (APAIR)
+test (needs python3 `cryptography`).
 
 **Try it with the simulator** (two terminals):
 
 ```
-out/ahead_hud_recv --port 6802 --dir /tmp --open      # development only: --open skips pairing
+out/ahead_hud_recv --port 6803 --dir /tmp --open      # development only: --open skips pairing
 out/ahead_hudd --dir /tmp                             # prints every drawing call it would send (watches 5 s first, as on a car)
-node js/example-send.js 127.0.0.1 6802                # a ~12 s drive: a turn, a camera, a police report, speeding
+node js/example-send.js 127.0.0.1 6803                # a ~12 s drive: a turn, a camera, a police report, speeding
 ```
 
 `out/ahead_hudd --demo` steps through every view once (~3 s each) - the same parked test you would run on a real car.
+
+## Make the Ahead app find your head unit
+
+The Ahead app on the phone does all of this by itself once your head unit answers - your users install nothing else and type nothing:
+
+1. **Same network:** the phone must be on your head unit's own Wi-Fi (e.g. its wireless-CarPlay / Android Auto access point).
+2. **Listen on TCP 6803** (`ahead_hud_recv` does by default).
+3. **Be findable** at one of the addresses Ahead tries (in order): `172.16.224.1`, or the mDNS name **`ahead-hud.local`** (publish it on
+   that Wi-Fi, e.g. avahi: `avahi-publish -a -R ahead-hud.local <your IP>`; iPhone: from Ahead's next app update).
+4. **Let it pair itself:** start the receiver with `--apair-net <your Wi-Fi subnet>/24 --tokens <file>`. The first time Ahead guides
+   a route on that Wi-Fi it pairs (APAIR, `PROTOCOL.md` 3b) - no code. Only use your head unit's *own* access point here.
+5. **Draw** with `ahead_hudd` + a backend for your display, or call `cl_nav_line()` / `cl_nav_view()` from your own code and draw the
+   view yourself.
+
+The moment a head unit answers, Ahead shows "BMW head-up display" in its menu (the name is the same for every car) with **What shows
+where**: one list of tick boxes for the instrument cluster and one for the HUD (everything on by default, except the plain speed-limit
+sign on the cluster). Ahead sends the ticks as one `SET` line; `cl_nav` applies the list of the screen being drawn on - the HUD when it
+is on, otherwise the cluster - so your port gets the settings with no menu work. Before any head unit has answered, users never see
+these settings.
 
 ## Port it to your display
 
@@ -51,12 +71,12 @@ The code is split so you take only what you need:
 | path | what |
 |---|---|
 | `PROTOCOL.md` | the link: HELLO / caps, pairing + AUTH, automatic pairing (APAIR), every HUD line, rates, timers, priorities |
-| `js/hudlink.js` | phone side: navigation state -> lines (dedupe, 2 lines a second, keep-alive). Browser or Node |
+| `js/hudlink.js` | phone side: navigation state -> lines (dedupe, 3 lines a second, keep-alive, lanes, the per-screen SET). Browser or Node |
 | `src/core/cl_nav.[ch]` | parses the lines, keeps the state, picks the ONE view to show. Portable C99, no malloc, no float |
 | `src/core/cl_navd.[ch]` | turns a view into drawing calls: texts, our own arrow / roundabout / lane / camera / report pictures, blinking, HUD vs cluster sizing, and the rules that yield to the car's own navigation |
 | `src/core/cl_hud.[ch]` | the HUDTerminal call layer: payload whitelist, own-call tracking, "someone else is drawing" detection, picture-size query |
 | `src/core/cl_demo.[ch]` | the parked-only test sequence (40 views, ~3 s each) |
-| `src/receiver/ahead_hud_recv.c` | reference TCP receiver: HELLO, AUTH, HUD lines -> files |
+| `src/receiver/ahead_hud_recv.c` | reference TCP receiver: HELLO, AUTH, automatic pairing (APAIR), PING, HUD lines -> files |
 | `src/daemon/ahead_hudd.c` | reference daemon: files -> `cl_nav` -> `cl_navd` -> a backend |
 | `src/daemon/backend.h` | **the one thing you implement for a new display** (4 functions) |
 | `src/daemon/backend_host.c` | a backend that prints every call (PCs, tests) |
@@ -66,7 +86,7 @@ The code is split so you take only what you need:
 
 **Three ways in, easiest first:**
 
-1. **Just the view.** Feed every received line to `cl_nav_line()`, call `cl_nav_view()` ~10 times a second, and draw what it gives
+1. **Just the view.** Feed every received line to `cl_nav_line()`, set `screen_hud` (1 = drawing on a HUD, 0 = a cluster), call `cl_nav_view()` ~10 times a second, and draw what it gives
    you (`kind`, `street`, `dist`, `unit`, `limit`, `blink`, turn `type` / `angle` / side, junction arms, lanes, `speeding` + `speed`)
    with your own icons. `cl_nav.c` is small and pure - port it to Kotlin / Swift / JS if that is easier.
 2. **Our pictures, your screen.** `cl_navd_pic()` gives the same polygons the car draws (in a 0..100 square, with a colour role per
@@ -96,17 +116,19 @@ for this: integer maths only, no libm. Handle sets for the 6WA cluster (proven o
 Plain ASCII lines over TCP on the car's local network (`PROTOCOL.md` has every detail):
 
 ```
-phone: BLA1 HELLO                       car: BLA1 OK v=.. nonce=<hex> caps=HELLO,AUTH,BYE,HUD,HUD2,HUD3[,APAIR]
+phone: BLA1 HELLO                       car: BLA1 OK v=.. nonce=<hex> caps=HELLO,AUTH,BYE,PING,HUD,HUD2,HUD3[,APAIR]
 phone: BLA1 AUTH <phone id> <mac>       car: BLA1 OK auth          (token from a one-time pairing; nothing secret in clear)
 phone: BLA1 HUD NAV 2 90 L p 200 m j=-90,0 l=lsSR High Street      next turn: right, 200 m, side roads, lanes, road name
 phone: BLA1 HUD CAM fixed 30 300 m                                 speed camera (only where the country allows)
 phone: BLA1 HUD LIM 30 mph s=38                                    the limit; s= only while speeding
 phone: BLA1 HUD ALR police 400 m                                   a live report ahead (HUD2)
 phone: BLA1 HUD TLK Sam                                            a convoy member talking (HUD2)
+phone: BLA1 HUD SET c=tscrk h=tlscrk                              what the cluster / the HUD show (the user's tick boxes, HUD3)
 phone: BLA1 HUD CLR cam                                            gone
 ```
 
-The phone sends a line when it changes and repeats it every 3 s while it is still true; the car drops anything not refreshed for 4 s.
+The phone sends a line when it changes and repeats it every 3 s while it is still true (at most 3 lines a second); the car drops
+anything not refreshed for 4 s.
 The car shows one view at a time: camera > report > turn > speeding > talking > speed limit. The phone only sends what the car's
 `caps` list.
 
@@ -118,11 +140,12 @@ every 3 s).
 | | windscreen HUD | instrument cluster |
 |---|---|---|
 | picture image | **120 x 72** | **176 x 126** |
-| where the picture goes | hard left, full height (next to the distance) | centred, full height less 4 px |
-| speed-limit sign alone | always shown (like the car's own sign) | only while speeding (`--cluster-limit always / off` to change) |
+| where the picture goes | x 42..102 (the part the HUD shows, clear of its own distance text), full height | centred, full height less 4 px |
+| speed-limit sign alone | always shown (like the car's own sign) | only while speeding (`--cluster-limit always / off`, or the user's `SET`) |
 | nothing to show | cleared | cleared, so the car's own bottom line (drive mode, odometer) comes back |
 
-Turn arrows fill the height; report and sign pictures are drawn at 70 %, cameras 64 %, the talking speaker 55 %. Colours are palette
+Turn arrows fill the height (on the HUD without the distance bar: the distance is written right beside it). On the cluster report and
+sign pictures are drawn at 70 %, cameras 64 %, the talking speaker 55 %; on the HUD's narrow visible part they are full size. Colours are palette
 roles (measured on a 6WA cluster: white 4, grey 3, red 5, amber 8); dark parts are holes, so every picture still reads on a display
 that paints everything white. Force a layout with `ahead_hudd --picsize hud|cluster`.
 

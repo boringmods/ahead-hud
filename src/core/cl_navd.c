@@ -66,7 +66,7 @@ static void rect(pb_t *b, int x0, int y0, int x1, int y1) {
     pt(b, 0, x0, y0); pt(b, 1, x1, y0); pt(b, 2, x1, y1); pt(b, 3, x0, y1); done(b, 4);
 }
 
-/* CPManeuverType raw (0..53, PROTOCOL.md has the table) -> our picture */
+/* CPManeuverType raw (0..53, the phone app NAMES) -> our picture */
 void cl_navd_shape(const struct cl_nav_view *v, enum cl_navd_shape *shape, int *angle) {
     int t = v->type, a = 0, lt = v->left_traffic; enum cl_navd_shape sh = CLS_ARROW;
     if (v->kind == CLN_CAMERA) { *shape = CLS_CAMERA; *angle = 0; return; }
@@ -184,7 +184,7 @@ unsigned cl_navd_polys(enum cl_navd_shape shape, int angle, int lt, uint16_t xy[
 }
 
 
-/* ---- BMW-style pictures (cl_navd.h). (smooth geometry) built in a fine fixed-point space (Q = 16 sub-units per
+/* ---- BMW-style pictures (cl_navd.h). (smooth geometry): built in a fine fixed-point space (Q = 16 sub-units per
    picture unit), sines at 1 degree (sin * 16384), true arcs with evenly spaced points, exact line / circle joins (integer sqrt), and
    ONE rounding to the output grid at the very end (the old way rounded every point to whole units, snapped angles to 5 degrees and
    rounded again when fitting: visible bumps and steps). The fit is uniform (circles stay circles). No division by a variable
@@ -219,7 +219,8 @@ static int qasin(int x, int r) {   /* asin(x / r) in whole degrees (only used to
    pixels when the picture is placed (a whole-unit grid was ~1.2 px on the cluster: wobbly rings) */
 /* the HUD picture
    starts this many pixels in from the image's left edge (the image is 120 wide; the drawing ~75) */
-#define CL_HUD_LEFT 42   /* 2nd car video: 20 px still hid the arrows' left ends (the distance text field is ~80 px wide) */
+#define CL_HUD_RIGHT 102   /* the HUD shows image x ~38..~104 only (the speed sign and distance bar were cut at the right) */
+#define CL_HUD_LEFT 42   /* 20 px still hid the arrows' left ends (the distance text field is ~80 px wide) */
 static int qout(int v) { v = v >= 0 ? (v * 10 + Q / 2) / Q : -((-v * 10 + Q / 2) / Q); return v < 0 ? 0 : v > 1000 ? 1000 : v; }
 
 typedef struct { int x[CL_NAVD_PTS], y[CL_NAVD_PTS]; unsigned n; uint8_t col; } bp_t;   /* points in Q units */
@@ -509,7 +510,8 @@ static void bicon(bb_t *b, const struct cl_nav_view *v, enum cl_navd_shape sh, i
                                             small limit sign beside it any more (the limit is on show by itself whenever nothing else is) */
             bp_t *p;
             bspeedcam(b, CL_NAVD_WHITE, 18, 6, 64);
-            p = bnew(b, CL_NAVD_GREY);   /* a thin section bracket under it, a little wider than the camera */
+            p = bnew(b, CL_NAVD_AMBER);   /* a thin section bracket under it, a little wider than the camera;
+                                             amber, so average-speed reads apart from a fixed camera at a glance */
             if (p) { bpt(p, 10, 70); bpt(p, 14, 70); bpt(p, 14, 79); bpt(p, 86, 79); bpt(p, 86, 70); bpt(p, 90, 70); bpt(p, 90, 83); bpt(p, 10, 83); bdrop_if_small(b); }
         } else bspeedcam(b, CL_NAVD_WHITE, 10, 13, 80);   /* fixed camera: the compact pictogram alone (no limit roundel beside it) */
         break;
@@ -639,8 +641,10 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
     int nl = 0, bar = cl_navd_bar(v), rw = 100, rh = 100, turnish = sh == CLS_ARROW || sh == CLS_UTURN || sh == CLS_ROUNDABOUT || sh == CLS_KEEP || sh == CLS_FLAG;
     b->n = 0;
     if (v && v->kind == CLN_TURN) { while (nl < CL_NAV_LANES && v->lanes[nl]) nl++; }
-    int slim = turnish && sh != CLS_FLAG && v && v->kind == CLN_TURN && v->limit > 0 && v->limit < 1000;   /* not on arrive (the flag needs every polygon) */   /* the road's limit beside the turn */
-    if (turnish && v && v->kind == CLN_TURN) { rw = slim ? (g_hud ? 37 : 51) : 84; if (nl) rh = 78; }
+    int slim = !g_hud && turnish && sh != CLS_FLAG && v && v->kind == CLN_TURN && v->limit > 0 && v->limit < 1000;   /* not on the HUD - it squeezed the arrows and got cut; the limit shows there whenever no turn does */   /* not on arrive (the flag needs every polygon) */   /* the road's limit beside the turn */
+    if (g_hud && turnish) bar = -1;   /* HUD roundabouts small): no distance bar on the HUD - the distance
+                                         is written right beside the picture, so the turn takes the whole width */
+    if (turnish && v && v->kind == CLN_TURN) { rw = slim ? 70 : g_hud ? 100 : 84;   /* turns with side roads came out tiny next to the sign): the arrow keeps 70 % of the width */ if (nl) rh = 78; }
     switch (sh) {
     case CLS_ARROW: case CLS_UTURN: case CLS_KEEP: {
         int A = sh == CLS_UTURN ? (ang > 0 ? 180 : -180) : ang, aa = A < 0 ? -A : A; unsigned st;
@@ -655,7 +659,7 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
         if (!A) jy = 62;               /* straight on: the crossing roads lower down the stem, clear of the head */
         if (v && sh != CLS_KEEP) for (k = 0; k < (unsigned)v->narms; k++) {
             a = v->arms[k]; if (a == A || a == 180 || a == -180) continue;
-            /* thinner than the route, so the route still reads if the grey comes out white */
+            /* thinner than the route (), so the route still reads if the grey comes out white */
             { int g = g_one_colour ? 13 : 0;
               broad(b, CL_NAVD_GREY, jx + qmul(qsin(a), g), jy - qmul(qcos(a), g), a, (a == 0 ? jy - 4 : 36) - g, 9); }   /* from the junction itself */
         }
@@ -663,8 +667,12 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
         bfit(b, st, 0, 0, rw, rh, 1);
         break; }
     case CLS_ROUNDABOUT: {   /* built straight in the region's own scale (no fit afterwards), its middle on a whole pixel */
-        int sc = rh, span, xo = 0, t, as, CX, CY, RI, RO, HWQ;
+        int sc = rh, span, xo = 0, t, as, CX, CY, RI, RO, HWQ, mnx, mxx, sx; unsigned st0 = b->n;
 #define RS(v) ((v) * Q * sc / 100)
+        /* so a 1st-exit-left arrow is never squashed against the left edge: built, measured, moved
+           sideways by whole pixels to sit inside the box, and only if still too wide built again a little smaller */
+    rb_again:
+        b->n = st0; xo = 0;
         CX = rw / 2 * Q; CY = rh * Q - RS(54); CY = (CY + Q / 2) / Q * Q;
         RI = RS(16); RO = RS(26); HWQ = RS(7);
         /* the route round the ring: right-hand traffic anticlockwise (positions down from 180), left-hand traffic clockwise */
@@ -681,6 +689,12 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
         /* the stem moves aside (away from the exit) only as far as needed for the inner circle to show between the way in and out */
         while (xo * t > -RS(12) && as + qasin(-t * (xo + t * HWQ), RI) + qasin(HWQ, RI) > 350) xo -= t * Q / 2;
         bround_route(b, CX, CY, RI, RO, HWQ, xo, span, RS(6), RS(14), RS(13), rh * Q, as <= 160 ? 6 : as <= 240 ? 8 : 10);
+        mnx = 1 << 20; mxx = -(1 << 20);
+        for (i = st0; i < b->n; i++) for (k = 0; k < b->p[i].n; k++) { if (b->p[i].x[k] < mnx) mnx = b->p[i].x[k]; if (b->p[i].x[k] > mxx) mxx = b->p[i].x[k]; }
+        if (mxx - mnx > rw * Q && sc > 50) { sc -= 2; goto rb_again; }
+        sx = mnx < 0 ? -mnx : mxx > rw * Q ? rw * Q - mxx : 0;
+        if (sx) { sx = sx > 0 ? (sx + Q - 1) / Q * Q : -((-sx + Q - 1) / Q * Q);
+            for (i = st0; i < b->n; i++) for (k = 0; k < b->p[i].n; k++) b->p[i].x[k] += sx; }
 #undef RS
         break; }
     case CLS_FLAG:   /* arrive (premium): a slim pole, a chequered flag (3 x 5 squares, white corners), a small amber dot at its foot */
@@ -707,9 +721,9 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
     /* with a known limit the sign sits top-right of the turn picture (round:
        the picture box is square), the distance bar shortens under it */
     if (slim && b->n + 6 + (bar >= 0 ? 2 : 0) > CL_NAVD_PMAX) slim = 0;   /* no room left: the turn as before, never a half-drawn picture */
-    if (slim) { if (g_hud) bsign(b, 78, 22, 22, v->limit); else bsign(b, 79, 21, 21, v->limit); }   /* bigger */
+    if (slim) bsign(b, 85, 15, 15, v->limit);   /* cluster only: top-right corner; the distance bar gives way (the distance is in the text) */   /* bigger */
     /* distance bar on the right: grey track, white part = the distance left */
-    if (bar >= 0 && turnish) {
+    if (bar >= 0 && turnish && !slim) {
         int y0 = slim ? (g_hud ? 54 : 50) : 6, H = 96 - y0;
         bp_t *p = bnew(b, CL_NAVD_GREY); bpt(p, 92, y0); bpt(p, 95, y0); bpt(p, 95, 96); bpt(p, 92, 96); bdrop_if_small(b);   /* thin track */
         if (bar > 0) { int top = 96 - H * bar / 10; p = bnew(b, CL_NAVD_WHITE); bpt(p, 90, top); bpt(p, 97, top); bpt(p, 97, 96); bpt(p, 90, 96); bdrop_if_small(b); }
@@ -727,7 +741,7 @@ unsigned cl_navd_pic(const struct cl_nav_view *v, enum cl_navd_shape sh, int ang
 }
 
 /* ---- drawing ---- */
-/* (second car test) the HUD shows a box ~40 wide x ~45-50 tall at the top left, so the HUD region is no longer square:
+/* (second car test): the HUD shows a box ~40 wide x ~45-50 tall at the top left, so the HUD region is no longer square:
    *sx / *sy = how many pixels the picture's 0..100 units span across / down. cl_navd_region = the square one (the smaller side). */
 void cl_navd_region2(const cl_navd *n, int *x, int *y, int *sx, int *sy) {
     const cl_profile *p = &n->s->prof; int w = p->box_x1 - p->box_x0, h = p->box_y1 - p->box_y0, s0 = w < h ? w : h;
@@ -743,7 +757,7 @@ void cl_navd_region2(const cl_navd *n, int *x, int *y, int *sx, int *sy) {
     if (n->hudbox[2] > n->hudbox[0] && n->hudbox[3] > n->hudbox[1]) {
         *x = n->hudbox[0]; *y = n->hudbox[1]; *sx = n->hudbox[2] - n->hudbox[0]; *sy = n->hudbox[3] - n->hudbox[1]; return;
     }
-    {   int bx, by, bs;   /* (car logs) the picture image's own size (ImageGetSize: HUD 120 x 72, cluster 176 x 126) = the whole image */
+    {   int bx, by, bs;   /* (car logs): the picture image's own size (ImageGetSize: HUD 120 x 72, cluster 176 x 126) = the whole image */
         if (cl_hud_imgbox(n->s, &bx, &by, &bs)) { *x = bx; *y = by; *sx = *sy = bs; return; } }
     if (n->picmode == CL_NAVD_PIC_FULL) { *sx = *sy = s0 * CL_NAVD_FULL_PCT / 100; return; }
     *sx = s0 * CL_NAVD_SAFE_PCT / 100; *sy = s0 * CL_NAVD_SAFE_H_PCT / 100;
@@ -837,7 +851,7 @@ static void draw(cl_navd *n, const struct cl_nav_view *v, unsigned long long now
             else { int iw0, ih0; g_one_colour = n->pal[CL_NAVD_GREY] == n->pal[CL_NAVD_WHITE]; g_hud = cl_hud_imgdims(s, &iw0, &ih0) && ih0 < 100; cnt = cl_navd_pic(v, sh, ang, xy, np, col, CL_NAVD_PMAX); }
             for (i = 0; i < cnt; i++) { col[i] = col[i] >= CL_NAVD_RAW ? (uint8_t)(col[i] - CL_NAVD_RAW) : n->pal[col[i] < CL_NAVD_ROLES ? col[i] : 0]; }   /* role -> palette */
             for (i = 0; i < cnt; i++) if ((int)col[i] != last) { fills++; last = col[i]; }
-            {   /* with the image size known, the drawing itself (its own bounding box) is fitted: as tall as the
+            {   /* (car logs): with the image size known, the drawing itself (its own bounding box) is fitted: as tall as the
                    image allows (width permitting); HUD from x 0, cluster centred and left of x CL_IMG_CL_MAXX */
                 int iw, ih; fit = 0;
                 if (!n->cal && !n->swatch && !n->hudbox[2] && cnt && cl_hud_imgdims(s, &iw, &ih)) {
@@ -845,12 +859,13 @@ static void draw(cl_navd *n, const struct cl_nav_view *v, unsigned long long now
                     for (j = 0; j < cnt; j++) for (i = 0; i < np[j]; i++) { int X = xy[j][2 * i], Y = xy[j][2 * i + 1];
                         bx0 = X < bx0 ? X : bx0; bx1 = X > bx1 ? X : bx1; by0 = Y < by0 ? Y : by0; by1 = Y > by1 ? Y : by1; }
                     bw = bx1 - bx0 > 0 ? bx1 - bx0 : 1; bh = by1 - by0 > 0 ? by1 - by0 : 1;
-                    if (ih < 100) { ah = ih - 1; aw = iw - 1 - CL_HUD_LEFT; top = 0; }
+                    if (ih < 100) { ah = ih - 1; aw = CL_HUD_RIGHT - CL_HUD_LEFT; top = 0; }
                     else { ah = ih - 9; top = 4; aw = 2 * (CL_IMG_CL_MAXX - iw / 2); if (aw > iw - 8) aw = iw - 8; }
                     kx = (int)udiv((unsigned)(aw * 10000), (unsigned)bw); ky = (int)udiv((unsigned)(ah * 10000), (unsigned)bh); fk = kx < ky ? kx : ky;
                     {   /* arrows fill the height, alerts and signs a calmer ~70 % (BMW's own
                            warning icons sit smaller than its arrows); the talking speaker smaller still */
-                        int pct = cl_navd_alert_pct(sh);
+                        int pct = ih < 100 ? 100 : cl_navd_alert_pct(sh);   /* on the HUD the 60-px-wide
+                                         visible part already keeps alerts small - full size there (as big as in the earlier videos) */
                         if (pct < 100) fk = (int)udiv((unsigned)(fk * pct), 100u); }
                     fy = top + (ah - bh * fk / 10000) / 2;
                     fx = ih < 100 ? CL_HUD_LEFT : iw / 2 - bw * fk / 20000;

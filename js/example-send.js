@@ -5,7 +5,7 @@
 'use strict';
 const net = require('net'), crypto = require('crypto');
 const L = require('./hudlink.js');
-const [host = '127.0.0.1', port = '6802', id = 'p-example', token = ''] = process.argv.slice(2);
+const [host = '127.0.0.1', port = '6803', id = 'p-example', token = ''] = process.argv.slice(2);
 
 const sock = net.connect(+port, host);
 let buf = '', waiting = null;

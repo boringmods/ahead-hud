@@ -26,7 +26,19 @@ struct cl_nav_state {
     int alr_on; unsigned alr_ms; int alr_kind; char alr_dist[8], alr_unit[4];
     int tlk_on; unsigned tlk_ms; char tlk_name[CL_NAV_NAME + 1];
     unsigned bad;          /* lines refused (unknown verb / bad field) */
+    /* 'BLA1 HUD SET c=<what> h=<what>' (HUD3). what = letters of CL_NAV_SHOW_LETTERS
+       or '-' for nothing. Kept until the next SET (no stale timer); never cleared by CLR. No SET yet = nothing filtered (as before). */
+    int show_set, show_c, show_h;
+    int screen_hud;        /* set by the caller before cl_nav_view: 1 = the windscreen HUD is the screen drawn on, 0 = the cluster */
 };
+#define CL_NAV_SHOW_LETTERS "tlscrk"   /* t turns, l speed limit (beside turns + on its own), s speeding warning, c cameras, r reports, k convoy talking */
+#define CL_NAV_SHOW_T 1
+#define CL_NAV_SHOW_L 2
+#define CL_NAV_SHOW_S 4
+#define CL_NAV_SHOW_C 8
+#define CL_NAV_SHOW_R 16
+#define CL_NAV_SHOW_K 32
+#define CL_NAV_SHOW_ALL 63
 
 struct cl_nav_view {
     enum cl_nav_kind kind;

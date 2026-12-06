@@ -44,6 +44,13 @@ if [ $SSL = 1 ]; then
   python3 -I tools/fakephone.py 127.0.0.1 $((PORT + 1)) p-test $TOK auth-test > $O/auth.txt; wait $R
   grep -q "^AUTH-TEST OK" $O/auth.txt || { cat $O/auth.txt; echo "FAIL: auth"; exit 1; }
   echo "AUTH: OK (wrong mac refused, HUD refused before auth, right mac taken)"
+  if python3 -c "import cryptography" 2>/dev/null; then
+    echo "== APAIR (the phone pairs itself on the head unit's own Wi-Fi)"
+    $O/ahead_hud_recv --port $((PORT + 2)) --dir "$D" --tokens "$D/tokens2" --apair-net 127.0.0.0/8 2>/dev/null & R=$!; sleep 0.3
+    python3 -I tools/fakephone.py 127.0.0.1 $((PORT + 2)) p-auto - apair-test > $O/apair.txt || true; kill $R 2>/dev/null; wait $R 2>/dev/null || true
+    grep -q "^APAIR-TEST OK" $O/apair.txt || { cat $O/apair.txt; echo "FAIL: apair"; exit 1; }
+    echo "APAIR: OK (paired with no code, SET + PING taken, AUTH with the new token)"
+  else echo "(no python cryptography: APAIR test skipped)"; fi
 fi
 rm -rf "$D"
 

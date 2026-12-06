@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
             cl_demo_step const *d; struct cl_nav_state ns; struct cl_nav_view w; unsigned long long tt = 300000 + q * 400000;
             cl_hud_init(&S, cl_profile_find("6wa"), cap_send, cap_log, NULL); cl_navd_init(&N, &S); cl_nav_init(&ns);
             if (q) { for (j = 0; j < CL_NAVD_ROLES; j++) N.pal[j] = N.pal[CL_NAVD_WHITE]; }
-            cl_hud_terminal(&S, 1, tt - 10000); N.demo = 1;   /* as the daemon while the parked test runs (every view shown) */
+            cl_hud_terminal(&S, 1, tt - 10000); N.demo = 1;   /* as the daemon while the test runs (every view shown) */
             for (j = 0; (d = cl_demo_step_at(j)); j++) {
                 unsigned b0, z;
                 cl_nav_line(&ns, "BLA1 HUD CLR all", (unsigned)tt); cl_navd_textonly(&N, d->textonly, tt);
@@ -239,8 +239,8 @@ int main(int argc, char **argv) {
         OK(steps_ok && !bad_shape, "every Test Ahead HUD view: lines taken, picture drawn, <= 24 calls a step, every call whitelisted");
         OK(white_ok, "colour off: every fill is palette 4 (white)");
     }
-    /* 10. where the pictures go. q 0: no ImageGetSize answer = the old SAFE region (70,20)-(110,65), shows on both; q 1: picmode
-       FULL without an answer = the old big box (x <= 155); q 2: the car answers 120 x 72 (HUD on, real car logs = the
+    /* 10. where the pictures go. q 0: no ImageGetSize answer = the old SAFE region (70,20)-(110,65), shows on both; q 1: 'picbox
+       Cluster' without an answer = the old big box (x <= 155); q 2: the car answers 120 x 72 (HUD on, real car logs = the
        whole image, left-aligned (3,3)-(69,69); q 3: 176 x 126 (HUD off) = centred (29,4)-(147,122); q 4: forced HUD without an
        answer = q 2. Every normal view inside, and the pictures use the height. The measured F80 palette is the default. */
     {   static const uint8_t want_pal[CL_NAVD_ROLES] = { 4, 3, 8, 5, 4 }; unsigned q, j; int sw_ok = 1;
@@ -280,25 +280,25 @@ int main(int argc, char **argv) {
                 if (mxx == 0) { tt += 3000; continue; }
                 if (d->swatch) { if (!q && mxx > 70 + 84) sw_ok = 0; tt += 3000; continue; }
                 hx = mxx > hx ? mxx : hx; hy = mxy > hy ? mxy : hy;
-                if ((q == 2 || q == 4) && mnx != 42 && mnx != 0) left_ok = 0;   /* on the HUD every picture starts at x 0 */
+                if ((q == 2 || q == 4) && mnx != 42 && mnx != 0) left_ok = 0;   /* on the HUD every picture starts at the left (x 42, CL_HUD_LEFT: clear of the HUD's text field) */
                 {   /* arrows fill the height (or the width); alerts / signs a calmer cl_navd_alert_pct of that */
-                    enum cl_navd_shape wsh; int wa, pct, hh = (int)(mxy - mny), ww = (int)(mxx - mnx), th = q == 3 ? 100 : 60, tw = q == 3 ? 125 : 74, full = q == 3 ? 117 : 71;
-                    cl_navd_shape(&w, &wsh, &wa); pct = d->classic ? 100 : cl_navd_alert_pct(wsh);
-                    if (q >= 2 && pct < 100) { int fw = q == 3 ? 134 : 77; th = full * pct / 100 - 3; tw = fw * pct / 100 - 3;
+                    enum cl_navd_shape wsh; int wa, pct, hh = (int)(mxy - mny), ww = (int)(mxx - mnx), th = q == 3 ? 100 : 60, tw = q == 3 ? 125 : 57, full = q == 3 ? 117 : 71;   /* HUD visible width 102 - 42 = 60 */
+                    cl_navd_shape(&w, &wsh, &wa); pct = d->classic || q != 3 ? 100 : cl_navd_alert_pct(wsh);   /* HUD alerts full size */
+                    if (q >= 2 && pct < 100) { int fw = q == 3 ? 134 : 60; th = full * pct / 100 - 3; tw = fw * pct / 100 - 3;
                         if (hh > full * pct / 100 + 2 || ww > fw * pct / 100 + 2) { tall_ok = 0; if (verbose) printf("  too big q%u %s: %d tall\n", q, d->what, hh); } }
                     if (q >= 2 && hh < th && ww < tw) { tall_ok = 0; if (verbose) printf("  small q%u %s: %u,%u-%u,%u\n", q, d->what, mnx, mny, mxx, mxy); } }
                 if ((int)mnx < bx0[q] || (int)mny < by0[q] || (int)mxx > bx1[q] || (int)mxy > by1[q]) { in_ok = 0; if (verbose) printf("  q%u %s: %u,%u-%u,%u\n", q, d->what, mnx, mny, mxx, mxy); }
                 tt += 3000;
             }
-            {   static const char *const what[5] = { "no size answer: the old SAFE region (70,20)-(110,65)", "picmode FULL, no answer: x <= 155",
-                    "HUD 120 x 72 reported: inside the image (0,0)-(119,71)", "cluster 176 x 126 reported: inside (21,4)-(155,122)", "picsize HUD (forced): inside (0,0)-(119,71)" };
+            {   static const char *const what[5] = { "no size answer: the old SAFE region (70,20)-(110,65)", "picbox Cluster, no answer: x <= 155",
+                    "HUD 120 x 72 reported: inside the image (0,0)-(119,71)", "cluster 176 x 126 reported: inside (21,4)-(155,122)", "picbox HUD (forced): inside (0,0)-(119,71)" };
                 OK(in_ok, what[q]);
                 if (q != 1 && q < 2) OK((int)hx >= bx1[q] - 4 && (int)hy >= by1[q] - 2, "the pictures use the whole region (reach its right and bottom edges)");
                 if (verbose) printf("  q%u reach %u,%u\n", q, hx, hy); }
         }
         OK(sw_ok, "colour check squares inside x <= 84 units");
         OK(left_ok, "HUD: every picture starts at the left (x 42, clear of the text field)");
-        OK(tall_ok, "size known: arrows fill the height (or the width): HUD 60+ tall or 110+ wide, cluster 100+ tall or 125+ wide; alerts / signs at their calmer %");
+        OK(tall_ok, "size known: arrows fill the height (or the width): HUD 60+ tall or 110+ wide, cluster 100+ tall or 125+ wide; alerts / signs at their calmer % ()");
     }
     /* 11. the size changing (HUD toggled): the terminal goes = the size is forgotten; the new answer = img_changed */
     {   uint8_t a[6] = { 0, 5, 0, 120, 0, 72 }; unsigned long long tt = 4000000;
@@ -311,7 +311,7 @@ int main(int argc, char **argv) {
         a[3] = 176; a[5] = 126; cl_hud_report(&S, CL_IMG_SIZE, CL_OP_RESULT_ACK, a, 6, tt + 4000);
         OK(S.img_w == 176 && S.img_h == 126 && S.img_changed, "the new size (cluster) taken");
     }
-    /* 12. cluster idle + speeding: on the cluster the plain limit sign is cleared (BMW's bottom line back), on the HUD it stays;
+    /* 12. () cluster idle + speeding: on the cluster the plain limit sign is cleared (BMW's bottom line back), on the HUD it stays;
        speeding blinks with the speed on both */
     {   int pass; for (pass = 0; pass < 2; pass++) {   /* 0 = cluster (176 x 126), 1 = HUD (120 x 72) */
         uint8_t a[6] = { 0, 5, 0, 176, 0, 126 }; unsigned long long tt = 5000000; struct cl_nav_state ns; struct cl_nav_view lv; unsigned b0, sw;
@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
             N.lim_cluster = CL_NAVD_LIMCL_SPEEDING; lv.speeding = 0; N.demo = 1; OK(!cl_navd_hidden(&N, &lv), "Test Ahead HUD shows every view");
             N.demo = 0; view_turn(&lv, 2, 90, 1, 1, "Kings Road", "200", "m", 0); OK(!cl_navd_hidden(&N, &lv), "turns always shown on the cluster");
             S.img_w = S.img_h = 0; lv.kind = CLN_LIMIT; OK(cl_navd_on_cluster(&N) && cl_navd_hidden(&N, &lv), "no size answer yet: the cluster rule (never BMW's line hidden)");
-            S.picsize = CL_PIC_HUD; OK(!cl_navd_hidden(&N, &lv), "picsize HUD: the sign stays");
+            S.picsize = CL_PIC_HUD; OK(!cl_navd_hidden(&N, &lv), "'picbox HUD': the sign stays");
         }
     } }
     printf("nav layer: %s (%d checks, %u calls)\n", fails ? "FAILED" : "OK", checks, nc);

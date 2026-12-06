@@ -138,6 +138,33 @@ int main(int argc, char **argv) {
     cl_nav_view(&s, 50300, &v); OK(v.kind == CLN_LIMIT && v.speeding, "speeding beats convoy talking");
     cl_nav_line(&s, "BLA1 HUD CLR lim", 50400); cl_nav_view(&s, 50400, &v); OK(v.kind == CLN_TALK, "CLR lim ends speeding");
     OK(cl_nav_line(&s, "BLA1 HUD LIM 30 mph x=1", 50500) == 0, "unknown extra token ignored (as before)");
+    /* (HUD3 SET: tick boxes per screen) */
+    cl_nav_init(&s);
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=tscrk h=tlscrk", 60000) == 0, "SET taken");
+    OK(s.show_set && s.show_c == (CL_NAV_SHOW_ALL & ~CL_NAV_SHOW_L) && s.show_h == CL_NAV_SHOW_ALL, "SET masks");
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=- h=t", 60000) == 0 && s.show_c == 0 && s.show_h == CL_NAV_SHOW_T, "SET '-' = nothing");
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=tx h=t", 60000) == -1, "SET bad letter refused");
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=t", 60000) == -1, "SET needs both screens");
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=t c=t", 60000) == -1, "SET same screen twice refused");
+    OK(cl_nav_line(&s, "BLA1 HUD SET c=t h=t x", 60000) == -1, "SET trailing word refused");
+    OK(s.show_c == 0 && s.show_h == CL_NAV_SHOW_T, "a refused SET changes nothing");
+    cl_nav_line(&s, "BLA1 HUD SET c=tscrk h=tlscrk", 60000);
+    cl_nav_line(&s, "BLA1 HUD NAV 2 90 L p 200 m Kings Road", 60000); cl_nav_line(&s, "BLA1 HUD LIM 30 mph", 60000);
+    s.screen_hud = 0; cl_nav_view(&s, 60000, &v); OK(v.kind == CLN_TURN && v.limit == 0, "cluster without l: the turn, no limit beside it");
+    s.screen_hud = 1; cl_nav_view(&s, 60000, &v); OK(v.kind == CLN_TURN && v.limit == 30, "HUD with l: the limit beside the turn");
+    cl_nav_line(&s, "BLA1 HUD CLR nav", 60100);
+    s.screen_hud = 0; cl_nav_view(&s, 60100, &v); OK(v.kind == CLN_NONE, "cluster without l: no plain limit sign");
+    s.screen_hud = 1; cl_nav_view(&s, 60100, &v); OK(v.kind == CLN_LIMIT, "HUD with l: the plain limit sign");
+    cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=38", 60200);
+    s.screen_hud = 0; cl_nav_view(&s, 60200, &v); OK(v.kind == CLN_LIMIT && v.speeding, "cluster with s: speeding shows");
+    cl_nav_line(&s, "BLA1 HUD SET c=t h=t", 60300);
+    s.screen_hud = 0; cl_nav_view(&s, 60300, &v); OK(v.kind == CLN_NONE, "cluster without s: no speeding sign");
+    cl_nav_line(&s, "BLA1 HUD CAM fixed 30 300 m", 60300); cl_nav_line(&s, "BLA1 HUD NAV 2 90 L p 200 m Kings Road", 60300);
+    cl_nav_view(&s, 60300, &v); OK(v.kind == CLN_TURN, "without c: the camera gives way to the turn");
+    cl_nav_line(&s, "BLA1 HUD SET c=tc h=t", 60400); cl_nav_view(&s, 60400, &v); OK(v.kind == CLN_CAMERA, "with c: the camera");
+    cl_nav_line(&s, "BLA1 HUD ALR police 100 m", 60400); cl_nav_line(&s, "BLA1 HUD CLR cam", 60400);
+    cl_nav_view(&s, 60400, &v); OK(v.kind == CLN_TURN, "without r: no report");
+    cl_nav_line(&s, "BLA1 HUD CLR all", 60500); OK(s.show_set && s.show_c == (CL_NAV_SHOW_T | CL_NAV_SHOW_C), "CLR all keeps the SET");
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "OK", checks, fails);
     return fails ? 1 : 0;
 }

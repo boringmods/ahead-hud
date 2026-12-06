@@ -92,6 +92,19 @@ int cl_nav_line(struct cl_nav_state *s, const char *line, unsigned now) {
         s->nav_on = 1; s->nav_ms = now;
         return 0;
     }
+    if (is(w, n, "SET")) {   /* (HUD3): what each screen shows: SET c=tscrk h=tlscrk ('-' = nothing) */
+        int m[2] = { -1, -1 }, k;
+        for (k = 0; k < 2; k++) { unsigned i; n = word(&p, &w);
+            if (n < 3 || w[1] != '=' || (w[0] != 'c' && w[0] != 'h')) goto bad;
+            { int v = 0, idx = w[0] == 'h';
+              if (n == 3 && w[2] == '-') v = 0;
+              else for (i = 2; i < n; i++) { const char *q = strchr(CL_NAV_SHOW_LETTERS, w[i]); if (!q || !w[i]) goto bad; v |= 1 << (q - CL_NAV_SHOW_LETTERS); }
+              if (m[idx] >= 0) goto bad;
+              m[idx] = v; } }
+        n = word(&p, &w); if (n) goto bad;
+        s->show_c = m[0]; s->show_h = m[1]; s->show_set = 1;
+        return 0;
+    }
     if (is(w, n, "CAM")) {
         int lim; const char *wk; unsigned nk, nd, nu; const char *wd, *wu;
         nk = word(&p, &wk);
@@ -154,7 +167,7 @@ bad:
 }
 
 void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
-    int turn, camera, zone; unsigned cm = 0;
+    int turn, camera, zone, alr, tlk, lim, over; unsigned cm = 0;
     memset(v, 0, sizeof *v);
     if (s->nav_on && now - s->nav_ms > CL_NAV_STALE_MS) s->nav_on = 0;
     if (s->cam_on && now - s->cam_ms > CL_NAV_STALE_MS) s->cam_on = 0;
@@ -162,7 +175,12 @@ void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
     if (!s->lim_on) s->over_on = 0;
     if (s->alr_on && now - s->alr_ms > CL_NAV_STALE_MS) s->alr_on = 0;
     if (s->tlk_on && now - s->tlk_ms > CL_NAV_STALE_MS) s->tlk_on = 0;
-    turn = s->nav_on; camera = s->cam_on; zone = camera && !strcmp(s->cam_kind, "zone");
+    {   /* (SET: the per-screen tick boxes): what this screen may show */
+        int m = !s->show_set ? CL_NAV_SHOW_ALL : s->screen_hud ? s->show_h : s->show_c;
+        turn = s->nav_on && (m & CL_NAV_SHOW_T); camera = s->cam_on && (m & CL_NAV_SHOW_C);
+        alr = s->alr_on && (m & CL_NAV_SHOW_R); tlk = s->tlk_on && (m & CL_NAV_SHOW_K);
+        lim = s->lim_on && (m & CL_NAV_SHOW_L); over = s->lim_on && s->over_on && (m & CL_NAV_SHOW_S); }
+    zone = camera && !strcmp(s->cam_kind, "zone");
     if (camera) cm = cl_nav_metres(s->cam_dist, s->cam_unit);
     /* the camera wins when it is a zone, when there is no turn, or when it is close - unless the turn is happening right now */
     if (camera && (zone || !turn || (cm <= 500 && s->state != 'x'))) {
@@ -177,7 +195,7 @@ void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
         return;
     }
     /* (HUD2) a report ahead beats the turn when it comes first (nearer) and the turn is not happening right now */
-    if (s->alr_on && (!turn || (s->state != 'x' && cl_nav_metres(s->alr_dist, s->alr_unit) <= cl_nav_metres(s->dist, s->unit)))) {
+    if (alr && (!turn || (s->state != 'x' && cl_nav_metres(s->alr_dist, s->alr_unit) <= cl_nav_metres(s->dist, s->unit)))) {
         static const char *const at[6] = { "", "POLICE AHEAD", "HAZARD AHEAD", "CRASH AHEAD", "ROAD CLOSED AHEAD", "TRAFFIC AHEAD" };
         v->kind = CLN_ALERT; v->alert = s->alr_kind;
         v->blink = cl_nav_metres(s->alr_dist, s->alr_unit) <= 200;
@@ -191,10 +209,10 @@ void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
         v->narms = s->narms; memcpy(v->arms, s->arms, sizeof v->arms); memcpy(v->lanes, s->lanes, sizeof v->lanes);
         cpy(v->street, sizeof v->street, s->road, sizeof s->road);   /* 22 chars: the windscreen HUD's font */
         strcpy(v->dist, s->dist); strcpy(v->unit, s->unit);
-        v->limit = s->lim_on ? s->limit : 0;   /* a small limit sign beside the turn (cl_navd_pic) */
+        v->limit = lim ? s->limit : 0;   /* a small limit sign beside the turn (cl_navd_pic) */
         return;
     }
-    if (s->lim_on && s->over_on && now - s->over_ms <= CL_NAV_OVER_HOLD_MS) {
+    if (over && now - s->over_ms <= CL_NAV_OVER_HOLD_MS) {
         /* (speeding) the limit sign, blinking, with the car's speed big in the distance text ('38 mph'); above talking and the
            plain sign, below cameras / reports / turns (those carry their own warning). Held CL_NAV_OVER_HOLD_MS after the last over line. */
         int sp = s->lim_speed > s->limit ? s->lim_speed : s->over_speed;
@@ -203,12 +221,12 @@ void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
         if (snprintf(v->dist, sizeof v->dist, "%d %s", sp, u) >= (int)sizeof v->dist) snprintf(v->dist, sizeof v->dist, "%d%s", sp, u);
         return;
     }
-    if (s->tlk_on) {   /* lowest of the live things: only where the plain limit sign (or nothing) would be */
+    if (tlk) {   /* lowest of the live things: only where the plain limit sign (or nothing) would be */
         v->kind = CLN_TALK;
         snprintf(v->street, sizeof v->street, "%s talking", s->tlk_name);
         return;
     }
-    if (s->lim_on) {
+    if (lim) {
         /* the red-ring sign alone; the street
            texts stay empty (the number is on the sign; the NAV road is the NEXT road, not the one the limit is for, so it is not used) */
         v->kind = CLN_LIMIT; v->limit = s->limit;

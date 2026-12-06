@@ -34,11 +34,11 @@ static void lg(void *u, const char *l) { (void)u; fprintf(stderr, "[ahead_hudd] 
 static int there(const char *p) { FILE *f = fopen(p, "r"); if (f) fclose(f); return f != NULL; }
 
 /* a file whose stamp (first word) changed = one new line for cl_nav. The first poll only notes the stamps (old lines are not replayed). */
-static const char *const kinds[5] = { "nav", "cam", "lim", "alr", "tlk" };
-static char stamp[5][32];
+static const char *const kinds[6] = { "nav", "cam", "lim", "alr", "tlk", "set" };   /* set: what each screen shows (HUD3) */
+static char stamp[6][32];
 static int poll_files(const char *dir, struct cl_nav_state *ns, unsigned now, int feed) {
     int k, got = 0;
-    for (k = 0; k < 5; k++) {
+    for (k = 0; k < 6; k++) {
         char p[560], l[200]; FILE *f; unsigned i = 0;
         snprintf(p, sizeof p, "%s/ahead_hud_%s.txt", dir, kinds[k]);
         if (!(f = fopen(p, "r"))) continue;
@@ -49,7 +49,7 @@ static int poll_files(const char *dir, struct cl_nav_state *ns, unsigned now, in
         if (strlen(stamp[k]) == i && !strncmp(stamp[k], l, i)) continue;
         memcpy(stamp[k], l, i); stamp[k][i] = 0;
         got++;
-        if (feed) cl_nav_line(ns, l + i + 1, now);
+        if (feed || k == 5) cl_nav_line(ns, l + i + 1, now);   /* SET is a setting: taken at start and during the test too */
     }
     return got;
 }
@@ -102,10 +102,13 @@ int main(int argc, char **argv) {
                 demo_step = st; t_feed = 0; }
             if (!t_feed || t - t_feed >= 1000) { for (j = 0; j < 3 && ds->lines[j]; j++) cl_nav_line(&NS, ds->lines[j], (unsigned)t); t_feed = t; }
         }
-        cl_nav_view(&NS, (unsigned)t, &V);
+        {   /* SET (HUD3): the screen being drawn on picks its own list; the parked test shows everything */
+            int keep = NS.show_set; NS.screen_hud = !cl_navd_on_cluster(&N); if (D.on) NS.show_set = 0;
+            cl_nav_view(&NS, (unsigned)t, &V); NS.show_set = keep; }
         if (D.on && V.kind != CLN_NONE) { char lb[CL_TEXT_MAX + 1]; if (cl_demo_label(&D, t, lb, sizeof lb)) memcpy(V.street, lb, sizeof lb); }
         N.demo = D.on;   /* the parked test shows every view (the cluster's limit rule too) */
-        cl_navd_tick(&N, &V, t);
+        {   int lc = N.lim_cluster; if (NS.show_set && !D.on) N.lim_cluster = CL_NAVD_LIMCL_ALWAYS;   /* the ticks already chose (cl_nav_view) */
+            cl_navd_tick(&N, &V, t); N.lim_cluster = lc; }
         {   struct timespec ts = { 0, 50 * 1000000L }; nanosleep(&ts, NULL); }
     }
     cl_navd_shutdown(&N, now_ms());

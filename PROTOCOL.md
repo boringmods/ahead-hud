@@ -6,18 +6,25 @@ ASCII lines ending in `\n` (a trailing `\r` is ignored). The reference code: pho
 
 ## 1. Transport
 
-- TCP, the head unit listens on port **6802**. The phone tries the head unit's known addresses in turn (on a BMW NBT EVO:
-  the Ethernet/ENET address and the head unit's Wi-Fi hotspot address) and uses the first that answers.
+- TCP, the head unit listens on port **6803**, on the Wi-Fi network the phone joins in the car (the head unit's own access point, e.g. the
+  wireless-CarPlay Wi-Fi).
+- **How the Ahead app finds it** - it tries these addresses in order and uses the first that answers:
+  1. `172.16.224.1` (BMW NBT EVO's CarPlay Wi-Fi address),
+  2. `ahead-hud.local` (an mDNS name: publish it on your head unit's Wi-Fi, e.g. with avahi; needs Ahead's next app update on iPhone).
+  So your head unit needs **one** of: that IP on its Wi-Fi interface, or the mDNS name `ahead-hud.local` pointing at it.
+- Ahead only looks while it is guiding a route, so a head unit that is never found costs nothing. The first time a head unit answers
+  `HELLO`, Ahead shows its "BMW head-up display" settings (what shows on the cluster / the HUD); before that, users never see them.
 - One phone at a time. The car may close the link at any time; the phone reconnects. Because every HUD item expires on the car after
   4 s without a refresh, a dropped link can never leave a stale arrow or camera on the windscreen.
 - Every command line starts `BLA1 `. A command is answered with one line starting `BLA1 OK`, `BLA1 ERR` (or `BLA1 PK` during pairing).
   A phone must skip any other line the car sends, so a newer car can add its own lines.
+- Keep-alive: the phone sends `BLA1 PING` every 10 s; answer `BLA1 PONG` (an `ERR unknown` would count as a bad command).
 
 ## 2. HELLO and caps
 
 ```
 phone: BLA1 HELLO
-car:   BLA1 OK v=<version> agent=on paired=<n> pairing=<0|1> nonce=<64 hex> caps=HELLO,AUTH,BYE,HUD,HUD2,HUD3[,APAIR]
+car:   BLA1 OK v=<version> agent=on paired=<n> pairing=<0|1> nonce=<64 hex> caps=HELLO,AUTH,BYE,PING,HUD,HUD2,HUD3[,APAIR]
 ```
 New fields are only ever added at the end. `caps` lists what this car takes:
 
@@ -25,7 +32,7 @@ New fields are only ever added at the end. `caps` lists what this car takes:
 |---|---|
 | `HUD` | NAV, CAM, LIM, CLR lines |
 | `HUD2` | also ALR (live reports ahead) and TLK (convoy talking) |
-| `HUD3` | NAV may carry the optional `j=` and `l=` tokens (junction arms, lanes) |
+| `HUD3` | NAV may carry the optional `j=` and `l=` tokens (junction arms, lanes), and the phone sends `SET` (what each screen shows, section 4b) |
 | `APAIR` | automatic pairing over the car's own CarPlay Wi-Fi (section 3b), no code to type |
 
 `LIM ... s=<speed>` needs no cap: a car that does not know `s=` ignores it.
@@ -80,7 +87,9 @@ accepted, so a car that offers APAIR must enforce all of these:
 - one auto-paired phone per car (the newest replaces the older one); the owner can switch APAIR off.
 
 Every later session still uses AUTH. The phone falls back to the code (section 3) when the car does not list APAIR or refuses it. The
-reference receiver does not offer APAIR (its caps leave it out); add it only together with the network checks above.
+reference receiver offers APAIR only when started with `--apair-net <your head unit's own Wi-Fi subnet>` (it then checks the phone's
+address, keeps the token in `--tokens` and marks it `auto`; the newest auto phone replaces the older one). Never point it at a network
+other people can join.
 
 `BLA1 BYE` -> `BLA1 OK bye`, the car closes the link.
 
@@ -114,6 +123,21 @@ BLA1 HUD CLR <nav|cam|lim|alr|tlk|all>
 | `s=` | (LIM, optional) the car's speed 0..400 in the same unit, sent **only while the phone's own over-limit rule says over** (per-country tolerance). The car's rule is then simply speed > limit: the sign blinks with the speed in the distance text (`38 mph`), and stays on 2 s after the last over line so it never flickers at the threshold |
 | `name` | the rest of the line, ASCII, shown as `<name> talking` (cut to 14) |
 
+### 4b. What each screen shows (HUD3)
+
+```
+BLA1 HUD SET c=<letters|-> h=<letters|->
+```
+The user's tick boxes in Ahead: `c=` for the instrument cluster, `h=` for the windscreen HUD. Letters (in this order, any subset):
+`t` turns, `l` speed limit (beside turns and on its own), `s` speeding warning, `c` speed cameras, `r` police / hazards / traffic reports,
+`k` convoy talking; `-` = nothing. Ahead's defaults: `c=tscrk h=tlscrk` (on a cluster the plain limit sign would cover the car's own
+bottom line, so it is off there until the user ticks it).
+
+The receiver keeps it until the next SET (no stale timer, CLR does not touch it) and uses the list of **the screen it is drawing on**:
+the HUD when the car's HUD is on, otherwise the cluster (on a BMW the picture image size tells which: 120 x 72 = HUD, 176 x 126 =
+cluster). No SET yet = show everything. The phone sends SET when it changes and again every 30 s (a head unit that restarted gets it
+back), and sends every other line as before: the filtering happens on the car.
+
 The phone folds accents to ASCII (`Strasse`, `Malmo`) before sending.
 
 **Turn types** (the same numbers as Apple's CarPlay maneuver types): 0 no turn, 1 left, 2 right, 3 straight ahead, 4 U-turn,
@@ -128,8 +152,10 @@ on the left), 25 arrive (destination on the right), 26 U-turn when possible, 27 
 - The phone calls `feed()` on every navigation update (about once a second) with the current turn, camera, limit, report and talker.
 - A line is sent only when it **changed**, or as a **keep-alive** every 3 s while it is still true (the car's stale timer is 4 s).
 - When something is gone (route ended, camera passed, alerts switched off) it sends `CLR <kind>` once.
-- At most **2 lines a second**, in priority order: camera, report, turn, limit, talking; the rest go on the next tick. Speeding
-  starting or ending (`s=` appearing / going) jumps straight after the camera.
+- At most **3 lines a second**: first any line due for its keep-alive (so nothing is ever dropped by the car's stale timer while two
+  other things change every second), then in priority order: SET, camera, report, turn, limit, talking; the rest go on the next tick.
+  Speeding starting or ending (`s=` appearing / going) jumps straight after the camera.
+- Lanes (`l=`, HUD3) go with the turn only within 1 km of it.
 - Cameras follow the user's country setting: `full` (kind + limit), `zone` (only `CAM zone 0 ...`, for countries where camera
   positions may not be shown), `off` (no CAM line at all).
 - Units follow the phone's setting: metric `m`/`km` (5 m steps under 100 m, 10 m steps under 1 km, one decimal under 10 km),
