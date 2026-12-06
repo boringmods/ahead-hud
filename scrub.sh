@@ -14,7 +14,7 @@ plates=$(grep -rnE '\b[A-Z]{2}[0-9]{2} ?[A-Z]{3}\b' --exclude=scrub.sh --exclude
 [ -n "$lic" ] && { echo "== 'licen' outside the licence texts:"; echo "$lic"; fail=1; }
 [ -n "$plates" ] && { echo "== plate-like strings:"; echo "$plates"; fail=1; }
 # binary files: only the rendered PNGs
-bins=$(find . -type f ! -path './out/*' ! -name '*.png' -exec grep -lI . {} + 2>/dev/null | wc -l); all=$(find . -type f ! -path './out/*' ! -name '*.png' | wc -l)
+bins=$(find . -type f ! -path './out/*' ! -path './.git/*' ! -name '*.png' -exec grep -lI . {} + 2>/dev/null | wc -l); all=$(find . -type f ! -path './out/*' ! -path './.git/*' ! -name '*.png' | wc -l)
 [ "$bins" != "$all" ] && { echo "== unexpected binary files"; fail=1; }
-[ $fail = 0 ] && echo "SCRUB CLEAN ($(find . -type f ! -path './out/*' | wc -l) files)" || echo "SCRUB FAILED"
+[ $fail = 0 ] && echo "SCRUB CLEAN ($(find . -type f ! -path './out/*' ! -path './.git/*' | wc -l) files)" || echo "SCRUB FAILED"
 exit $fail
