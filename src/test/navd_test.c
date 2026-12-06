@@ -325,13 +325,13 @@ int main(int argc, char **argv) {
         else { OK(r == 1 && N.shown, "HUD idle: the limit sign stays up"); }
         cl_nav_line(&ns, "BLA1 HUD LIM 30 mph s=38", (unsigned)(tt + 7000)); cl_nav_view(&ns, (unsigned)(tt + 7000), &lv);
         b0 = nc; r = cl_navd_tick(&N, &lv, tt + 7000); answer(&S, b0, tt + 7000);
-        OK(r == 1 && N.shown && has_text(b0, 3, "38 mph"), pass ? "HUD speeding: '38 mph' in the distance text" : "cluster speeding: the sign + '38 mph' come up");
+        OK(r == 1 && N.shown && !has_text(b0, 3, "38 mph"), pass ? "HUD speeding: the sign, no speed text" : "cluster speeding: the sign comes up, no speed text");
         sw = nc; for (k = 0; k < 4; k++) { unsigned long long q = tt + 7000 + 900 * (k + 1); b0 = nc; cl_nav_line(&ns, "BLA1 HUD LIM 30 mph s=38", (unsigned)q); cl_nav_view(&ns, (unsigned)q, &lv); cl_navd_tick(&N, &lv, q); answer(&S, b0, q); }
         OK(count(CL_SWITCH_VIS, sw) >= 3, "speeding blinks (picture buffers swapped every CL_BLINK_MS)");
         {   unsigned long long q = tt + 7000 + 900 * 4 + CL_NAV_OVER_HOLD_MS + 100; b0 = nc;
             cl_nav_line(&ns, "BLA1 HUD LIM 30 mph", (unsigned)q); cl_nav_view(&ns, (unsigned)q, &lv); r = cl_navd_tick(&N, &lv, q); answer(&S, b0, q);
             if (!pass) OK(r == 0 && !N.shown && has_text(b0, 3, ""), "cluster back under: our frame cleared (BMW's line back)");
-            else OK(r == 1 && N.shown && has_text(b0, 3, "") && N.blink_on, "HUD back under: the plain sign, not blinking"); }
+            else OK(r == 1 && N.shown && N.blink_on, "HUD back under: the plain sign, not blinking"); }
         if (!pass) {
             N.lim_cluster = CL_NAVD_LIMCL_ALWAYS; memset(&lv, 0, sizeof lv); lv.kind = CLN_LIMIT; lv.limit = 30;
             OK(!cl_navd_hidden(&N, &lv), "'speedlimit cluster always': the sign on its own on the cluster too");

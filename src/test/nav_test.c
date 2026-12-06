@@ -122,13 +122,13 @@ int main(int argc, char **argv) {
     OK(cl_nav_line(&s, "BLA1 HUD LIM 30 mph", 40000) == 0, "old LIM without s= still taken");
     cl_nav_view(&s, 40000, &v); OK(v.kind == CLN_LIMIT && !v.speeding && !v.blink && !v.dist[0], "old LIM: the plain sign, no blink, no texts");
     OK(cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=38", 40100) == 0, "LIM with s= taken");
-    cl_nav_view(&s, 40100, &v); OK(v.kind == CLN_LIMIT && v.speeding && v.blink && v.limit == 30 && v.speed == 38 && !strcmp(v.dist, "38 mph") && !v.unit[0] && !v.street[0], "speeding: the sign blinks, '38 mph' in the distance text");
+    cl_nav_view(&s, 40100, &v); OK(v.kind == CLN_LIMIT && v.speeding && v.blink && v.limit == 30 && v.speed == 38 && !v.dist[0] && !v.unit[0] && !v.street[0], "speeding: the sign blinks, no speed text (the car shows its own speed)");
     OK(cl_nav_line(&s, "BLA1 HUD LIM 100 kmh s=131", 40200) == 0, "km/h");
-    cl_nav_view(&s, 40200, &v); OK(v.speeding && !strcmp(v.dist, "131km/h"), "3-digit km/h fits the 7-character distance text");
+    cl_nav_view(&s, 40200, &v); OK(v.speeding && v.speed == 131 && !v.dist[0], "3-digit km/h: speeding, still no speed text");
     OK(cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=3x", 40300) == -1 && cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=999", 40300) == -1, "bad s= refused");
     cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=38", 40900);
     OK(cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=30", 41000) == 0, "at the limit (the phone only sends s= when its own rule says over)");
-    cl_nav_view(&s, 41000, &v); OK(v.speeding && !strcmp(v.dist, "38 mph"), "held 2 s after the last over line (no flicker at the threshold)");
+    cl_nav_view(&s, 41000, &v); OK(v.speeding && !v.dist[0], "held 2 s after the last over line (no flicker at the threshold)");
     cl_nav_view(&s, 41100 + CL_NAV_OVER_HOLD_MS, &v); OK(v.kind == CLN_LIMIT && !v.speeding && !v.blink && !v.dist[0], "back under: the plain sign again");
     cl_nav_line(&s, "BLA1 HUD LIM 30 mph s=38", 50000); cl_nav_line(&s, "BLA1 HUD LIM 40 mph", 50100);
     cl_nav_view(&s, 50100, &v); OK(!v.speeding && v.limit == 40, "a new higher limit and under it: no held speeding");

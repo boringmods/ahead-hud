@@ -120,7 +120,7 @@ BLA1 HUD CLR <nav|cam|lim|alr|tlk|all>
 | `l=` | (HUD3, optional) 1..6 lanes left to right, one letter each: `S`/`L`/`R` = this lane's arrow straight/left/right; upper case = take this lane, lower case = not |
 | `road` | the rest of the line: road name and/or exit (`Exit 18 A46 Bath`), ASCII, the phone cuts it to 32, the car shows 22 |
 | `limit` | 0..250 (0 = none / unknown; a zone always sends 0) |
-| `s=` | (LIM, optional) the car's speed 0..400 in the same unit, sent **only while the phone's own over-limit rule says over** (per-country tolerance). The car's rule is then simply speed > limit: the sign blinks with the speed in the distance text (`38 mph`), and stays on 2 s after the last over line so it never flickers at the threshold |
+| `s=` | (LIM, optional) the car's speed 0..400 in the same unit, sent **only while the phone's own over-limit rule says over** (per-country tolerance). The car's rule is then simply speed > limit: the limit sign blinks (the speed itself is not written: the car already shows it), and stays on 2 s after the last over line so it never flickers at the threshold |
 | `name` | the rest of the line, ASCII, shown as `<name> talking` (cut to 14) |
 
 ### 4b. What each screen shows (HUD3)
@@ -166,7 +166,7 @@ One view at a time, in this priority:
 1. **camera** - when it is a zone, or there is no turn, or it is within 500 m and the turn is not executing; blinks within 200 m;
 2. **report ahead** (HUD2) - when it is nearer than the turn (or there is no turn) and the turn is not executing; blinks within 200 m;
 3. **turn** - blinks while executing;
-4. **speeding** - the limit sign blinking with the car's speed (LIM with `s=` over the limit);
+4. **speeding** - the limit sign blinking (LIM with `s=` over the limit; no speed text, the car shows its own);
 5. **talking** (HUD2) - only where the plain limit sign or nothing would be; never over a turn, camera or report;
 6. **speed limit** - the round red-ringed sign on its own, no street text.
 

@@ -215,10 +215,9 @@ void cl_nav_view(struct cl_nav_state *s, unsigned now, struct cl_nav_view *v) {
     if (over && now - s->over_ms <= CL_NAV_OVER_HOLD_MS) {
         /* (speeding) the limit sign, blinking, with the car's speed big in the distance text ('38 mph'); above talking and the
            plain sign, below cameras / reports / turns (those carry their own warning). Held CL_NAV_OVER_HOLD_MS after the last over line. */
+        /* the car's speed is NOT written: the HUD and the cluster already show it. Only the limit sign, blinking. */
         int sp = s->lim_speed > s->limit ? s->lim_speed : s->over_speed;
-        const char *u = !strcmp(s->lim_unit, "mph") ? "mph" : "km/h";
         v->kind = CLN_LIMIT; v->limit = s->limit; v->speeding = 1; v->speed = sp; v->blink = 1;
-        if (snprintf(v->dist, sizeof v->dist, "%d %s", sp, u) >= (int)sizeof v->dist) snprintf(v->dist, sizeof v->dist, "%d%s", sp, u);
         return;
     }
     if (tlk) {   /* lowest of the live things: only where the plain limit sign (or nothing) would be */
