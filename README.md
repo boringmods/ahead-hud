@@ -59,7 +59,7 @@ The Ahead app on the phone does all of this by itself once your head unit answer
    view yourself.
 
 The moment a head unit answers, Ahead shows "BMW head-up display" in its menu (the name is the same for every car) with **What shows
-where**: one list of tick boxes for the instrument cluster and one for the HUD (everything on by default). Ahead sends the ticks as one `SET` line; `cl_nav` applies the list of the screen being drawn on - the HUD when it
+where**: one list of tick boxes for the instrument cluster and one for the HUD (everything on by default except the speeding blink). Ahead sends the ticks as one `SET` line; `cl_nav` applies the list of the screen being drawn on - the HUD when it
 is on, otherwise the cluster - so your port gets the settings with no menu work. Before any head unit has answered, users never see
 these settings.
 

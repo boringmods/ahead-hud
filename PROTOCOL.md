@@ -129,8 +129,9 @@ BLA1 HUD CLR <nav|cam|lim|alr|tlk|all>
 BLA1 HUD SET c=<letters|-> h=<letters|->
 ```
 The user's tick boxes in Ahead: `c=` for the instrument cluster, `h=` for the windscreen HUD. Letters (in this order, any subset):
-`t` turns, `l` speed limit (beside turns and on its own), `s` speeding warning, `c` speed cameras, `r` police / hazards / traffic reports,
-`k` convoy talking; `-` = nothing. Ahead's default: everything on both (`c=tlscrk h=tlscrk`).
+`t` turns, `l` speed limit (beside turns and on its own), `s` blink the limit sign while speeding (unticked: the sign stays steady), `c` speed cameras, `r` police / hazards / traffic reports,
+`k` convoy talking; `-` = nothing. Ahead's default: everything except the speeding blink on both (`c=tlcrk h=tlcrk`): a driver who cruises over the limit does not want a
+sign blinking all the time; unticked, the plain limit sign simply stays up.
 
 The receiver keeps it until the next SET (no stale timer, CLR does not touch it) and uses the list of **the screen it is drawing on**:
 the HUD when the car's HUD is on, otherwise the cluster (on a BMW the picture image size tells which: 120 x 72 = HUD, 176 x 126 =

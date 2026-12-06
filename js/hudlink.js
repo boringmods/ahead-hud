@@ -64,7 +64,7 @@
     return /[SLR]/.test(o) ? o : '';
   }
   /* (HUD3: tick boxes per screen): what the cluster (c) and the HUD (h) show: letters of 'tlscrk' (t turns, l speed limit,
-     s speeding warning, c cameras, r reports, k convoy talking), '-' = nothing */
+     s blink the limit sign while speeding, c cameras, r reports, k convoy talking), '-' = nothing */
   const SHOW = 'tlscrk';
   function show(x) { const o = SHOW.split('').filter(k => String(x || '').includes(k)).join(''); return o || '-'; }
   const set = (c, h) => 'BLA1 HUD SET c=' + show(c) + ' h=' + show(h);

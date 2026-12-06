@@ -31,7 +31,7 @@ struct cl_nav_state {
     int show_set, show_c, show_h;
     int screen_hud;        /* set by the caller before cl_nav_view: 1 = the windscreen HUD is the screen drawn on, 0 = the cluster */
 };
-#define CL_NAV_SHOW_LETTERS "tlscrk"   /* t turns, l speed limit (beside turns + on its own), s speeding warning, c cameras, r reports, k convoy talking */
+#define CL_NAV_SHOW_LETTERS "tlscrk"   /* t turns, l speed limit (beside turns + on its own), s blink the limit sign while speeding, c cameras, r reports, k convoy talking */
 #define CL_NAV_SHOW_T 1
 #define CL_NAV_SHOW_L 2
 #define CL_NAV_SHOW_S 4

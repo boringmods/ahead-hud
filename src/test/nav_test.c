@@ -164,6 +164,9 @@ int main(int argc, char **argv) {
     cl_nav_line(&s, "BLA1 HUD SET c=tc h=t", 60400); cl_nav_view(&s, 60400, &v); OK(v.kind == CLN_CAMERA, "with c: the camera");
     cl_nav_line(&s, "BLA1 HUD ALR police 100 m", 60400); cl_nav_line(&s, "BLA1 HUD CLR cam", 60400);
     cl_nav_view(&s, 60400, &v); OK(v.kind == CLN_TURN, "without r: no report");
+    cl_nav_line(&s, "BLA1 HUD CLR all", 60450); cl_nav_line(&s, "BLA1 HUD SET c=tlcrk h=tlcrk", 60450); cl_nav_line(&s, "BLA1 HUD LIM 70 mph s=75", 60450);
+    s.screen_hud = 1; cl_nav_view(&s, 60450, &v); OK(v.kind == CLN_LIMIT && v.limit == 70 && !v.blink && !v.speeding, "blink unticked: speeding = the steady limit sign");
+    cl_nav_line(&s, "BLA1 HUD SET c=tc h=t", 60460);
     cl_nav_line(&s, "BLA1 HUD CLR all", 60500); OK(s.show_set && s.show_c == (CL_NAV_SHOW_T | CL_NAV_SHOW_C), "CLR all keeps the SET");
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "OK", checks, fails);
     return fails ? 1 : 0;

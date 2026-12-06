@@ -69,7 +69,7 @@ node js/example-send.js 127.0.0.1 6803                # a ~12 s drive: a turn, a
    view yourself.</li>
 </ol>
 <p>The moment a head unit answers, Ahead shows "BMW head-up display" in its menu (the name is the same for every car) with <strong>What shows
-where</strong>: one list of tick boxes for the instrument cluster and one for the HUD (everything on by default). Ahead sends the ticks as one <code>SET</code> line; <code>cl_nav</code> applies the list of the screen being drawn on - the HUD when it
+where</strong>: one list of tick boxes for the instrument cluster and one for the HUD (everything on by default except the speeding blink). Ahead sends the ticks as one <code>SET</code> line; <code>cl_nav</code> applies the list of the screen being drawn on - the HUD when it
 is on, otherwise the cluster - so your port gets the settings with no menu work. Before any head unit has answered, users never see
 these settings.</p>
 <h2>Port it to your display</h2>
