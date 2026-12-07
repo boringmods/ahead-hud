@@ -51,6 +51,11 @@ The Ahead app on the phone does all of this by itself once your head unit answer
 
 1. **Same network:** the phone must be on your head unit's own Wi-Fi (e.g. its wireless-CarPlay / Android Auto access point).
 2. **Listen on TCP 6803** (`ahead_hud_recv` does by default).
+   **Open your firewall for it.** Many head units filter everything by default (BMW NBT EVO's packet filter starts with `block all`):
+   the phone's connection then simply times out. Allow only what Ahead needs - TCP from your Wi-Fi's subnet to your own address on
+   6803 (and 6802 if you also use code pairing) - e.g. pf: `pass in quick inet proto tcp from 172.16.224.0/24 to 172.16.224.1 port
+   { 6802, 6803 } keep state`. Check the rule before loading it (`pfctl -nf`), keep a copy of the old file, and give users an undo.
+   A port that answers nothing (timeout) is almost always this; a port that refuses (connection refused) means nothing is listening.
 3. **Be findable** at one of the addresses Ahead tries (in order): `172.16.224.1`, or the mDNS name **`ahead-hud.local`** (publish it on
    that Wi-Fi, e.g. avahi: `avahi-publish -a -R ahead-hud.local <your IP>`; iPhone: from Ahead's next app update).
 4. **Let it pair itself:** start the receiver with `--apair-net <your Wi-Fi subnet>/24 --tokens <file>`. The first time Ahead guides
