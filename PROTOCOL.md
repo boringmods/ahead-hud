@@ -130,12 +130,11 @@ BLA1 HUD SET c=<letters|-> h=<letters|->
 ```
 The user's tick boxes in Ahead: `c=` for the instrument cluster, `h=` for the windscreen HUD. Letters (in this order, any subset):
 `t` turns, `l` speed limit (beside turns and on its own), `s` speeding warning, `c` speed cameras, `r` police / hazards / traffic reports,
-`k` convoy talking; `-` = nothing. Ahead's defaults: `c=tscrk h=tlscrk` (on a cluster the plain limit sign would cover the car's own
-bottom line, so it is off there until the user ticks it).
+`k` convoy talking; `-` = nothing. Ahead's default: everything on both (`c=tlscrk h=tlscrk`).
 
 The receiver keeps it until the next SET (no stale timer, CLR does not touch it) and uses the list of **the screen it is drawing on**:
 the HUD when the car's HUD is on, otherwise the cluster (on a BMW the picture image size tells which: 120 x 72 = HUD, 176 x 126 =
-cluster). No SET yet = show everything. The phone sends SET when it changes and again every 30 s (a head unit that restarted gets it
+cluster). No SET yet (an older phone) = show everything, except the plain limit sign on a cluster (`cl_navd.lim_cluster`). The phone sends SET when it changes and again every 30 s (a head unit that restarted gets it
 back), and sends every other line as before: the filtering happens on the car.
 
 The phone folds accents to ASCII (`Strasse`, `Malmo`) before sending.
